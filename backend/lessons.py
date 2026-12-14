@@ -85,3 +85,33 @@ def build_lessons(by_id):
             roles.append({**role, "source": source, "line": role["quote"] or role["prompt"]})
         result.append({**lesson, "roles": roles})
     return result
+
+
+# Additional anchors for questions about study, friendship and everyday decisions.
+EXCERPTS = {
+    "ly-01-001": "人不知而不愠，不亦君子乎？",
+    "ly-02-011": "温故而知新，可以为师矣。",
+    "ly-02-015": "学而不思则罔，思而不学则殆。",
+    "ly-02-017": "知之为知之，不知为不知，是知也。",
+    "ly-04-017": "见贤思齐焉，见不贤而内自省也。",
+    "ly-05-015": "敏而好学，不耻下问，",
+    "ly-06-020": "知之者不如好之者；好之者不如乐之者。",
+    "ly-07-022": "三人行，必有我师焉。",
+    "ly-09-019": "譬如为山，未成一篑，止，吾止也；",
+    "ly-12-023": "忠告而善道之，不可则止，毋自辱焉。",
+    "ly-13-017": "欲速则不达，见小利则大事不成。",
+    "ly-13-023": "君子和而不同，小人同而不和。",
+    "ly-15-010": "工欲善其事，必先利其器。",
+    "ly-15-030": "过而不改，是谓过矣。",
+}
+
+
+def reading_list(lessons, by_id):
+    # Models only choose an index. The server supplies the actual passage and quote.
+    readings = [(r["source"], "".join(s for _, s in r["clips"]))
+                for lesson in lessons for r in lesson["roles"]]
+    readings.extend((by_id[key], quote) for key, quote in EXCERPTS.items())
+    for source, quote in readings:
+        if quote not in source["text"]:
+            raise ValueError(f"引文与底本不符 {source['id']}")
+    return readings

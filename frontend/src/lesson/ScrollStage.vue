@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { onMounted, onBeforeUnmount, ref, watch } from 'vue'
+import type { Inscription } from './scroll/inscription'
 import type { createStage } from './scroll/stage'
 import Icon from '../Icon.vue'
 import { characters } from './scroll/passage'
 
-const props=defineProps<{ chapter:string; lines:string[]; cover?:string[]; range:number[]; pupil:number; energy:number; paused:boolean; playing:boolean; playable:boolean }>()
+const props=defineProps<{ chapter:string; lines:string[]; ink?:Inscription; cover?:string[]; range:number[]; pupil:number; energy:number; paused:boolean; playing:boolean; playable:boolean }>()
 const emit=defineEmits<{ toggle: [] }>()
 const canvas=ref<HTMLCanvasElement>()
 const failed=ref(false), ready=ref(false), expanded=ref(false)
@@ -42,7 +43,7 @@ function escape(e:KeyboardEvent) {
   }
 }
 function update() {
-  stage?.update(props.chapter,characters(props.lines.join('')),props.range,props.cover)
+  stage?.update(props.chapter,characters(props.lines.join('')),props.range,props.cover,props.ink)
 }
 function fallback() {
   stage?.destroy()
@@ -50,8 +51,8 @@ function fallback() {
   expanded.value=false
   failed.value=true
 }
-watch(()=>props.chapter,reset)
-watch([()=>props.range,()=>props.cover],update)
+watch([()=>props.chapter,()=>props.ink?.label],reset)
+watch([()=>props.range,()=>props.cover,()=>props.ink,()=>props.lines],update)
 watch(()=>props.energy,value=>{controls.energy=value})
 watch(()=>props.pupil,value=>{controls.pupil=value;reset()})
 watch(()=>props.paused,value=>{controls.paused=value;expanded.value=false})
@@ -80,12 +81,13 @@ onBeforeUnmount(()=>{
       @keydown.left.prevent="move(-.18,0)" @keydown.right.prevent="move(.18,0)"
       @keydown.up.prevent="move(0,-.12)" @keydown.down.prevent="move(0,.12)" @keydown.home.prevent="reset"
       @keydown.space.prevent="playable && !($event as KeyboardEvent).repeat && emit('toggle')" @webglcontextlost="fallback"></canvas>
+    <div v-else-if="ink" class="paper-copy"><h2>{{ ink.label }}</h2><p>{{ ink.text }}</p></div>
     <div v-else class="paper-copy"><h2>论语 · {{ chapter }}</h2><p v-for="line in cover ?? lines" :key="line">{{ line }}</p></div>
     <div v-if="!failed" class="view-tools">
       <span v-if="!ready">正在展卷…</span>
       <template v-else>
         <span><Icon name="orbit" :size="20"/>拖动旋转</span>
-        <button v-if="expanded" class="stage-play" :disabled="!playable" title="空格键播放或暂停" @click="emit('toggle')">
+        <button v-if="expanded && playable" class="stage-play" :disabled="!playable" title="空格键播放或暂停" @click="emit('toggle')">
           <Icon :name="playing?'pause':'play'" />{{ playing ? '暂停' : '播放' }}
         </button>
         <button v-if="expanded" aria-label="缩小" @click="controls.zoom=Math.max(.65,controls.zoom-.15)"><Icon name="minus"/></button>

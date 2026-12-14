@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { loadLessons, type Lesson, type Role } from '../api'
+import InquiryScene from './InquiryScene.vue'
 import SourceDialog from './SourceDialog.vue'
 import Icon from '../Icon.vue'
 import InkStudy from './InkStudy.vue'
@@ -13,6 +14,20 @@ import { landscape } from './scroll/landscape'
 import '@fontsource/ma-shan-zheng/chinese-simplified-400.css'
 import './room.css'
 
+const asking = ref(false)
+const askButton = ref<HTMLButtonElement>()
+function enterInquiry() {
+  pause()
+  clearGuess()
+  study.value = compare.value = false
+  asking.value = true
+  document.getElementById('room')?.scrollIntoView({ block:'start' })
+}
+async function leaveInquiry() {
+  asking.value = false
+  await nextTick()
+  askButton.value?.focus({ preventScroll:true })
+}
 const selected = ref<Role>()
 const lessons = ref<Lesson[]>([]), error = ref('')
 const chapter = ref(0), single = ref(0), ensemble = ref(false)
@@ -187,6 +202,7 @@ async function toggleStudy() {
     <canvas ref="scenery" aria-hidden="true" class="scenery"></canvas>
     <p v-if="error" role="alert">{{ error }} <button class="text-button" @click="init">重试</button></p>
     <p v-else-if="!lesson" role="status">正在展卷…</p>
+    <InquiryScene v-else-if="asking" :role="role" :topic="lesson.title" @close="leaveInquiry"/>
     <template v-else>
       <div class="painting">
         <ScrollStage :chapter="role.source.chapter" :lines="excerpts" :range="range" :paused="!!selected" :playing="playing" :playable="playable" @toggle="togglePlayback"
@@ -194,6 +210,7 @@ async function toggleStudy() {
         <div class="scene">
           <div class="chapters" role="group" aria-label="选择主题">
             <button v-for="(l,i) in lessons" :key="l.title" :aria-pressed="i === chapter" @click="choose(i)">{{ l.title }}</button>
+            <button ref="askButton" class="ask-entry" :disabled="recording || waiting" @click="enterInquiry"><Icon name="ink" :size="18"/>我来问</button>
           </div>
           <h1 :key="heading" :class="{ compact: heading.length > 5, recite: role.quote && playing && cue === 0 }">{{ heading }}</h1>
           <p class="modern" :class="{ recite: !role.quote && playing && cue === 0 }">{{ role.prompt }}</p>

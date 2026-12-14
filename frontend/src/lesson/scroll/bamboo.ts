@@ -1,3 +1,4 @@
+import { columns as inkColumns, replyColumns, type Inscription } from './inscription'
 import * as T from 'three'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
@@ -45,10 +46,55 @@ function atlas() {
   const texture=new T.CanvasTexture(canvas)
   texture.colorSpace=T.SRGBColorSpace
   texture.anisotropy=4
-  function write(chapter:string, text:string, range:number[], cover?:string[]) {
+  function write(chapter:string, text:string, range:number[], cover?:string[], ink?:Inscription) {
     c.putImageData(image,0,0)
     c.textAlign='center'
     c.textBaseline='middle'
+    if (ink) {
+      const answer = ink.label === '夫子拟答'
+      const layout = answer ? replyColumns(ink.text) : inkColumns(ink.text)
+      const head = (layout[0]?.column ?? 10) + (answer ? 2 : 1)
+      const tail = (layout.at(-1)?.column ?? 6) - (answer ? 2 : 1)
+      c.fillStyle = '#832411'
+      c.font = '74px '+brush
+      Array.from(ink.label).forEach((ch,i) => c.fillText(ch,(head+.5)*unit,213+102*i))
+      c.font = (answer ? '100px ' : '92px ')+brush
+      for (const [i, {glyph, column, y}] of layout.slice(0,ink.visible).entries()) {
+        const x = (column+.5)*unit
+        c.fillStyle = i===ink.visible-1 && ink.visible<layout.length ? '#a12a09' : '#1f1208'
+        if (answer && /^[，。？]$/.test(glyph)) {
+          c.save()
+          c.fillStyle = c.strokeStyle = '#92240e'
+          if (glyph === '？') {
+            c.font = '45px '+brush
+            c.fillText(glyph,x+20,y)
+          } else {
+            c.beginPath()
+            c.arc(x+23,y,9,0,Math.PI*2)
+            c.lineWidth=5
+            if (glyph === '。') c.stroke()
+            else c.fill()
+          }
+          c.restore()
+        } else if (/^[，、；。！？：,.!?]$/.test(glyph)) {
+          c.save()
+          c.translate(x,y-12)
+          c.rotate(Math.PI/2)
+          c.fillText(glyph,0,0)
+          c.restore()
+        } else c.fillText(glyph,x,y,90)
+      }
+      if (ink.visible >= layout.length) {
+        c.fillStyle='#a12a14'
+        c.fillRect(tail*unit+10,797,76,152)
+        c.fillStyle='#ffdf9b'
+        c.font='67px '+brush
+        Array.from(answer ? '问学' : '今问').forEach((ch,i) =>
+          c.fillText(ch,(tail+.5)*unit,838+i*68))
+      }
+      texture.needsUpdate = true
+      return
+    }
     // 猜答时换成题签，隐藏原文中所有答语，包括后文的复述。
     if (cover) {
       cover.forEach((line, i) => {

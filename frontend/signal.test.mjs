@@ -87,3 +87,17 @@ test('a recorded reply splits at a pause near the expected cue', () => {
   assert.equal(b[0], 0)
   assert.equal(b.at(-1), .25)
 })
+
+import { columns } from './src/lesson/scroll/inscription.ts'
+
+test('questions and generated answers stay inside the tied slats in reading order', () => {
+  for (let size=1;size<=120;size++) {
+    const layout = columns('问'.repeat(size))
+    assert.equal(layout.length,size)
+    assert.ok(layout.every(p => p.column>=2 && p.column<=14 && p.y>=200 && p.y<980))
+    for (let i=1; i<size; i++) {
+      const a=layout[i-1], b=layout[i]
+      assert.ok(b.column===a.column-1 || (b.column===a.column && b.y>a.y))
+    }
+  }
+})

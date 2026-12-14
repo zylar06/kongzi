@@ -6,7 +6,8 @@ from pathlib import Path
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 
-from .lessons import build_lessons
+from .inquiry import Inquiry, interpret
+from .lessons import build_lessons, reading_list
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -14,7 +15,9 @@ ROOT = Path(__file__).resolve().parents[1]
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     corpus = json.loads((ROOT / "data/passages.json").read_text(encoding="utf-8"))
-    app.state.lessons = build_lessons({p["id"]: p for p in corpus})
+    by_id = {p["id"]: p for p in corpus}
+    app.state.lessons = build_lessons(by_id)
+    app.state.readings = reading_list(app.state.lessons, by_id)
     yield
 
 
@@ -29,6 +32,11 @@ def health():
 @app.get("/api/lessons")
 def lessons():
     return app.state.lessons
+
+
+@app.post("/api/inquiry")
+async def inquiry(item: Inquiry):
+    return await interpret(item, app.state.lessons, app.state.readings)
 
 
 dist = ROOT / "frontend/dist"

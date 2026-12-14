@@ -1,6 +1,7 @@
 <script setup lang="ts">
 withDefaults(defineProps<{ name: string; size?: number }>(), { size: 18 })
 const paths: Record<string, string> = {
+  ink: 'M6 14 18 2a2.6 2.6 0 0 1 4 3L10 17M6 14c-4 0-2 6-5 7 6 1 10-1 9-5l-4-2ZM15 6l3 3',
   ensemble: 'M3 9v6m4-10v14m5-16v18m5-15v12m4-9v6',
   orbit: 'M4 8C-3 13 5 17 12 17s15-4 8-9M8 7l-4 1 1 4M12 4a5 5 0 1 1-.01 0M12 17v4',
   collapse: 'M10 3v7H3m11-7v7h7M3 14h7v7m4 0v-7h7',

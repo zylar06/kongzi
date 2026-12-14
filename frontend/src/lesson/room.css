@@ -160,3 +160,58 @@ body:has(.scroll-stage.expanded) { overflow: hidden; }
 .actor small { font: 14px system-ui; }
 .actor:hover { background: #ffffff08; }
 .actor:hover strong { color: var(--gold); }
+
+/* 在原来的讲席上接续一问，右侧留给整卷答语。 */
+.chapters .ask-entry {
+  display: inline-flex; align-items: center; gap: 8px; color: var(--gold);
+  font-size: 17px; margin-bottom: 9px; padding: 7px 14px; border: 1px solid #cbaa717a; border-radius: 3px;
+}
+.ask-entry:hover { background: #bd884322; }
+.inquiry .scene { width: 39%; }
+.inquiry .scroll-stage:not(.expanded) { left: 37%; }
+.inquiry-nav, .leaf-actions, .ask-bar, .ask-bar label, .ask-bar button, .examples button { display:flex; align-items:center; }
+.inquiry-nav, .leaf-actions { gap: 22px; }
+.inquiry-nav span { color: var(--mist); font: 16px var(--serif); border-left:1px solid var(--rule); padding-left:22px; }
+.inquiry-nav .back { transform:rotate(180deg); }
+.inquiry .scene h1 { font-size:clamp(66px,6vw,112px); margin: 26px 0 9px; }
+.examples { margin-top: clamp(24px,5vh,52px); }
+.examples p, .cue-line { color:var(--mist); font-size:14px; margin: 0 0 10px; }
+.cue-line { margin-top: 20px; }
+.examples button { text-align:left; gap:10px; font: 16px/1.6 var(--serif); padding: 9px 0; background:none; border:none; color:var(--ivory); }
+.examples svg, .examples button:hover { color:var(--gold); }
+.ask-bar { border-block:1px solid var(--rule); gap: 22px; padding: 18px 2.2%; background:#081e24bf; }
+.ask-bar:focus-within { border-color: #eac389a6; }
+.ask-bar label { color: var(--gold); gap:10px; font:20px var(--serif); }
+.ask-bar input { color:var(--ivory); width:0; flex:1; padding:4px 18px; background:transparent; outline:0; border:0; border-left:1px solid var(--rule); font:20px/1.5 var(--serif); }
+.ask-bar small, .ask-bar input::placeholder { color:var(--mist); }
+.ask-bar button { border:0; padding: 14px 24px; gap:14px; border-radius:3px; background:var(--gold); color:var(--night); font:18px var(--serif); }
+.ask-bar button:not(:disabled):hover { background:var(--ivory); }
+.inquiry-note { font-size:13px; }
+.inquiry-note [role=alert] { color:#ffc28c; }
+.leaf { width:100%; margin-top:clamp(20px,4vh,46px); }
+.leaf-label { color: var(--gold); letter-spacing:.1em; font:16px var(--serif); }
+.question { margin:10px 0 12px; font:500 clamp(24px,2.1vw,40px)/1.55 var(--serif); overflow-wrap:anywhere; max-height:4.65em; overflow:auto; pointer-events:auto; }
+.question.long { font-size:20px; }
+.reflection { margin-top:clamp(20px,4vh,45px); border-top:1px solid var(--rule); padding-top:20px; pointer-events:auto; }
+.reflection p { font:500 clamp(18px,1.5vw,26px)/1.65 var(--serif); margin:10px 0 0; }
+.sr-answer { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+@media (max-width:1250px) {
+  .chapters { gap: 18px; }
+  .chapters button { font-size:18px; }
+  .chapters .ask-entry { font-size:16px; padding-inline:10px; }
+  .examples button { font-size:15px; }
+}
+
+.gloss .follow-up {
+  margin-top: clamp(14px, 2.5vh, 32px);
+  color: var(--mist);
+  font: 500 clamp(16px, 1.2vw, 21px)/1.7 var(--serif);
+}
+.follow-up span { color: var(--gold); margin-right: 14px; white-space: nowrap; }
+@media (max-height: 830px) {
+  .inquiry .scene:has(.leaf) { padding-block: 12px; }
+  .leaf { margin-top: 18px; }
+  .reflection { margin-top: 16px; padding-top: 15px; }
+  .reflection p { font-size: 18px; }
+  .gloss .follow-up { margin-top: 14px; }
+}

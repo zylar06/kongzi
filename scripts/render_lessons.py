@@ -14,7 +14,7 @@ from pathlib import Path
 
 import edge_tts
 
-from backend.lessons import build_lessons
+from backend.lessons import EXCERPTS, build_lessons
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "frontend/public/audio"
@@ -89,7 +89,7 @@ async def render(speaker, text, clips, path, semaphore):
 async def main():
     corpus = json.loads((ROOT / "data/passages.json").read_text(encoding="utf8"))
     lessons = build_lessons({p["id"]: p for p in corpus})
-    jobs = {}
+    jobs = {p["id"]: ("旁白", p["text"], None) for p in corpus if p["id"] in EXCERPTS}
     for lesson in lessons:
         for r in lesson["roles"]:
             jobs[r["voice"]] = r["name"], r["line"], [(r["voice"], r["line"])]

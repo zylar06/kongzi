@@ -1,3 +1,4 @@
+import type { Inscription } from './inscription'
 import * as T from 'three'
 import { trails } from './trails'
 import { bamboo } from './bamboo'
@@ -73,9 +74,10 @@ export function createStage(canvas:HTMLCanvasElement, controls:Controls) {
   scene.add(scroll.root)
   let frame=0, visible=true, last=0, clock=0, yaw=0, tilt=0, zoom=1, level=0
   let intro=0, role=0, dirty=true
-  let lastChapter=''
-  function update(chapter:string, text:string, range:number[], cover?:string[]) {
-    scroll.write(chapter,text,range,cover)
+  let lastChapter='', reading=false
+  function update(chapter:string, text:string, range:number[], cover?:string[], ink?:Inscription) {
+    reading=!!ink
+    scroll.write(chapter,text,range,cover,ink)
     if(chapter!==lastChapter) intro=media.matches?1:0
     lastChapter=chapter
     dirty=true
@@ -104,13 +106,13 @@ export function createStage(canvas:HTMLCanvasElement, controls:Controls) {
     if (dt<.015) return
     last=now
     const reduced=media.matches
-    const y=controls.yaw-.32+controls.pupil*.35
-    const p=controls.pitch+.24
-    if(reduced && !dirty && yaw===y && tilt===p && zoom===controls.zoom) return
+    const y=controls.yaw+(reading ? 0 : -.32+controls.pupil*.35)
+    const p=controls.pitch+(reading ? .06 : .24)
+    if(reduced && !dirty && yaw===y && tilt===p && zoom===controls.zoom*(reading ? 1.105 : 1)) return
     const speed=reduced?1:1-Math.exp(-dt*10)
     yaw+=(y-yaw)*speed
     tilt+=(p-tilt)*speed
-    zoom+=(controls.zoom-zoom)*speed
+    zoom+=(controls.zoom*(reading ? 1.105 : 1)-zoom)*speed
     level+=(controls.energy-level)*speed
     if(!reduced) clock+=dt
     intro=Math.min(1,intro+dt/1.15)
@@ -120,7 +122,7 @@ export function createStage(canvas:HTMLCanvasElement, controls:Controls) {
       scroll.curl(folded*1.6,.18+role*.68)
     }
     dirty=folded>0
-    scroll.root.rotation.set(tilt+.024*Math.sin(clock*.7),yaw+.039*Math.sin(clock*.55)-folded*.77,-.105+.018*Math.sin(clock*.45),'YXZ')
+    scroll.root.rotation.set(tilt+.024*Math.sin(clock*.7),yaw+.039*Math.sin(clock*.55)-folded*.77,reading ? -.018 : -.105+.018*Math.sin(clock*.45),'YXZ')
     scroll.root.position.y=.28+Math.sin(clock*.94)*.06
     scroll.fringe.rotation.z=.09*Math.sin(clock*1.6)+.15
     camera.position.z=Math.max(11.85,15.85/camera.aspect)/zoom+folded*1.2
