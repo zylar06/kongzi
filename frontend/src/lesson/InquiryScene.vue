@@ -1,47 +1,95 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
-import { inquire, type ResponsePage, type Role } from '../api'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
+import { inquire, type ResponsePage } from '../api'
 import Icon from '../Icon.vue'
-import ReadAloud from '../ReadAloud.vue'
 import ScrollStage from './ScrollStage.vue'
-import type { Inscription } from './scroll/inscription'
-import { characters } from './scroll/passage'
+import SourceDialog from './SourceDialog.vue'
+import type { StageView } from './scroll/inscription'
+import { citation, createSearch, quoteMatch, scrollExcerpt, snippet } from './search'
+import { useReading } from './useReading'
+import corpus from '../../../data/passages.json'
+import excerpts from '../../../data/excerpts.json'
+import './inquiry.css'
 
-const props = defineProps<{role:Role; topic:string}>()
-const emit = defineEmits<{close:[]}>()
-const prompts: Record<string,string> = {
-  问行:'我想换专业，应该立刻行动，还是先问家人？',
-  问仁:'我替朋友做了决定，他却生气了，为什么？',
-  问孝:'我想去外地工作，父母希望我留下，怎么办？',
-  问政:'组员不愿干活，我这个组长该怎么办？',
-  问君子:'同学都在争排名，我也想赢，算不算好胜？',
-}
-const draft = ref(''), input = ref<HTMLInputElement>()
-const pages = ref<ResponsePage[]>([])
-const page = computed(() => pages.value.at(-1))
+const recorded = new Set(excerpts.map(row => row.id))
+const search = createSearch(corpus, recorded)
+const quotes = ['ly-02-015', 'ly-13-023', 'ly-04-017'].map(id => ({
+  passage: corpus.find(p => p.id === id)!,
+  text: excerpts.find(p => p.id === id)!.quote,
+}))
+const prompts = [
+  ['为学', '书读了不少，为什么一用起来就忘？'],
+  ['处世', '朋友做错了事，我该不该直说？'],
+  ['抉择', '想做的事，父母不赞成，怎么办？'],
+  ['知己', '我总在意别人怎么看我，该怎么办？'],
+  ['求知', '用 AI 做完作业，讲不出来算学会了吗？'],
+  ['交友', '和好朋友意见不同，还能相处好吗？'],
+  ['修身', '明知是自己的错，却说不出对不起。'],
+  ['志向', '我有很多想做的事，该先做哪一件？'],
+  ['相处', '组员都不愿出力，我该怎么做？'],
+]
+const group = ref(0)
+const examples = computed(() => prompts.slice(group.value, group.value + 3))
+const opening = computed(() => quotes[group.value / 3])
+
+type Leaf = ResponsePage & { previous?: Leaf }
+const draft = ref('')
+const input = ref<HTMLTextAreaElement>()
+const pages = ref<Leaf[]>([])
+const index = ref(0)
+const page = computed(() => pages.value[index.value])
 const source = computed(() => page.value?.reading)
-const original = ref(false), busy = ref(false), problem = ref('')
+const original = ref(false)
+const problem = ref('')
+const request = shallowRef<AbortController>()
+const busy = computed(() => !!request.value)
+const canAskQuote = computed(() => !page.value && !draft.value.trim())
+function askQuote() {
+  example('「' + opening.value.text.replace(/。$/, '') + '」这句话该怎么理解？')
+}
+
+// 输入过程仅在浏览器里查找。提交模型请求后暂停预览，失败时恢复原来的命中项。
+const cursor = ref(0)
+const detail = ref(false)
+const matches = computed(() => search(draft.value))
+const hit = computed(() => !busy.value && !original.value ? matches.value[cursor.value] : undefined)
+const preview = computed(() => hit.value && snippet(hit.value))
+const selected = computed(() => {
+  if (original.value && source.value) {
+    const { passage, quote } = source.value
+    return quoteMatch(passage, quote)
+  }
+  return hit.value
+})
+const reading = computed(() => selected.value?.passage ?? (canAskQuote.value ? opening.value.passage : undefined))
+const { playing, label, toggle, error: readError, stop: stopReading } = useReading(reading, recorded)
+watch(draft, () => {
+  cursor.value = 0
+  original.value = false
+  detail.value = false
+  problem.value = ''
+  stopReading()
+})
 const visible = ref(0)
-const glyphs = computed(() => Array.from(page.value?.answer.replace(/\s+/gu,'') ?? ''))
+const glyphs = computed(() => Array.from(page.value?.answer ?? ''))
 const writing = computed(() => visible.value < glyphs.value.length && !original.value)
-const cover = computed(() => {
-  if (busy.value) return ['问学', '展卷思量', '待答']
-  if (!page.value && !draft.value.trim()) return ['孔门', '有问皆可书', '听讲']
+const view = computed<StageView>(() => {
+  const base = { chapter: '问学', text: '', range: [-1, -1], energy: playing.value ? .28 : 0,
+    playing: playing.value, playable: !!reading.value }
+  if (selected.value) return { ...base, ...scrollExcerpt(selected.value) }
+  if (busy.value || (!page.value && draft.value.trim())) {
+    return { ...base, energy: busy.value ? .35 : 0,
+      ink: { text: draft.value, label: '今问', visible: 120 } }
+  }
+  if (!page.value) return { ...base, ink: { label: '原典', text: opening.value.text,
+    chapter: opening.value.passage.chapter.replace(/篇$/, ''), visible: opening.value.text.length } }
+  return { ...base, energy: writing.value ? .5 : 0,
+    ink: { text: page.value.answer, label: '夫子拟答', visible: visible.value } }
 })
-const ink = computed<Inscription | undefined>(() => {
-  if (original.value || cover.value) return
-  if (!page.value) return {text:draft.value,label:'今问',visible:120}
-  return {text:page.value.answer,label:'夫子拟答',visible:visible.value}
-})
-const lines = computed(() => original.value && source.value ? [source.value.passage.text] : [])
-const range = computed(() => {
-  if (!original.value || !source.value) return [-1,-1]
-  const quote = characters(source.value.quote)
-  const at = characters(source.value.passage.text).indexOf(quote)
-  return [at,at+quote.length]
-})
-let timeout:number | undefined
-let request:AbortController | undefined
+let timeout: number | undefined
+function focus() {
+  if (!detail.value && !document.querySelector('.scroll-stage.expanded')) input.value?.focus({ preventScroll: true })
+}
 function finish() {
   clearTimeout(timeout)
   visible.value = glyphs.value.length
@@ -52,123 +100,171 @@ function inscribe() {
   visible.value = 0
   function write() {
     visible.value++
-    if (writing.value) timeout = window.setTimeout(write, /[，。！？；]/.test(glyphs.value[visible.value-1]) ? 320 : 148)
+    if (writing.value) timeout = window.setTimeout(write, /[，。？]/.test(glyphs.value[visible.value-1]) ? 310 : 142)
   }
   write()
 }
 function stop() {
-  request?.abort()
-  request = undefined
-  busy.value = false
+  request.value?.abort()
+  request.value = undefined
+  nextTick(focus)
 }
 function reset() {
   stop()
-  finish()
   original.value = false
-  draft.value = problem.value = ''
+  draft.value = ''
   pages.value = []
-  nextTick(() => input.value?.focus())
+  index.value = 0
+  finish()
 }
-function example(text:string) {
+function turn(to: number) {
+  if (to < 0 || to >= pages.value.length) return
+  original.value = false
+  index.value = to
+  finish()
+}
+function example(text: string) {
   draft.value = text
-  input.value?.focus()
+  focus()
+}
+function enter(event: KeyboardEvent) {
+  if (event.isComposing || event.keyCode === 229 || event.shiftKey) return
+  event.preventDefault()
+  if (!event.repeat) submit()
 }
 async function submit() {
   const question = draft.value.trim()
   if (!question || busy.value) return
+  const reference = hit.value && { id: hit.value.passage.id, start: hit.value.start }
   finish()
   original.value = false
   problem.value = ''
-  busy.value = true
-  const controller = request = new AbortController()
+  const controller = request.value = new AbortController()
+  // 从正在阅读的这一问接续，不把其后其他分支的回答混进来。
+  const previous = page.value
+  const history: ResponsePage[] = []
+  for (let item: Leaf | undefined = previous; item && history.length < 3; item = item.previous) history.unshift(item)
   const timer = window.setTimeout(() => controller.abort(), 58000)
   try {
-    const response = await inquire(props.role.voice,question,pages.value,controller.signal)
-    if (controller !== request) return
-    pages.value.push(response)
+    const response = await inquire(question, history, controller.signal, reference)
+    if (controller !== request.value) return
+    pages.value.push({ ...response, previous })
+    index.value = pages.value.length - 1
     draft.value = ''
     inscribe()
   } catch (error) {
-    if (controller !== request) return
+    if (controller !== request.value) return
     problem.value = controller.signal.aborted ? '等待超时，请重试。'
       : error instanceof Error && !(error instanceof TypeError) ? error.message : '连接中断，请检查本地服务。'
   } finally {
     clearTimeout(timer)
-    if (controller === request) {
-      busy.value = false
-      request = undefined
-      nextTick(() => input.value?.focus({preventScroll:true}))
+    if (controller === request.value) {
+      request.value = undefined
+      nextTick(focus)
     }
   }
 }
-onMounted(() => input.value?.focus({preventScroll:true}))
-onBeforeUnmount(() => { stop(); clearTimeout(timeout) })
+onMounted(focus)
+onBeforeUnmount(() => {
+  request.value?.abort()
+  clearTimeout(timeout)
+})
 </script>
 
 <template>
-  <div class="painting inquiry">
-    <ScrollStage :chapter="original && source ? source.passage.chapter : '问学'" :lines="lines" :ink="ink"
-      :range="range" :cover="cover" :pupil="1" :energy="writing ? .52 : 0"
-      :paused="false" :playing="false" :playable="false"/>
-    <div class="scene">
-      <div class="inquiry-nav">
-        <button class="text-button" @click="emit('close')"><Icon class="back" name="arrow" :size="16"/>返回听讲</button>
-        <span>{{ role.name }} · {{ topic }}</span>
-        <button v-if="page || problem" class="text-button" @click="reset"><Icon name="replay" :size="15"/>重新问</button>
+  <section class="inquiry" :class="{ answered: page }" aria-label="我来问">
+    <div class="writing-desk">
+      <h1 v-if="!page">夫子<span class="comma">，</span>敢问<span class="small-seal" aria-hidden="true">请益</span></h1>
+      <div v-else class="leaf">
+        <div class="leaf-nav">
+          <button v-if="pages.length > 1" aria-label="上一问" :disabled="!index || busy" @click="turn(index-1)"><Icon name="chevron" class="back"/></button>
+          <span>第 {{ index + 1 }} 问<template v-if="pages.length > 1"> / {{ pages.length }}</template></span>
+          <button v-if="pages.length > 1" aria-label="下一问" :disabled="index===pages.length-1 || busy" @click="turn(index+1)"><Icon name="chevron"/></button>
+          <button class="text-button" :disabled="busy" @click="reset"><Icon name="plus" :size="16"/>重新问</button>
+        </div>
+        <h2 class="question" :class="{ long: page.question.length > 28 }">{{ page.question }}</h2>
+        <div class="reflection" aria-live="polite">
+          <template v-if="original && source">
+            <div class="leaf-label">{{ citation(source.passage) }}</div>
+            <p class="classical">{{ source.quote }}</p>
+            <button v-if="selected" class="text-button" @click="detail=true">展开原文<Icon name="chevron" :size="15"/></button>
+          </template>
+          <template v-else>
+            <div class="leaf-label">夫子拟答</div>
+            <p class="classical">{{ page.answer }}</p>
+            <p class="gloss"><span>白话解</span>{{ page.explanation }}</p>
+            <p class="follow-up"><span>夫子又问</span>{{ page.follow }}</p>
+          </template>
+        </div>
+        <div class="leaf-actions" v-if="!busy">
+          <button class="text-button" @click="original ? original=false : writing ? finish() : inscribe()">
+            <Icon :name="original || writing ? 'book' : 'replay'" :size="16"/>{{ original ? '回看拟答' : writing ? '直接看完' : '重放落字' }}
+          </button>
+          <button v-if="source && !original" class="text-button" @click="finish(); original=true">
+            <Icon name="book" :size="16"/>对照原文
+          </button>
+          <button v-if="source && original" class="text-button" @click="toggle">
+            <Icon :name="playing ? 'stop' : 'audio'" :size="16"/>{{ label }}
+          </button>
+        </div>
       </div>
-      <template v-if="busy">
-        <h1>展卷中</h1>
-        <p class="modern question">{{ draft }}</p>
-        <p class="cue-line" role="status">夫子正在斟酌你的问题…</p>
-      </template>
-      <template v-else-if="!page">
-        <h1>我有一问</h1>
-        <p class="modern">听罢{{ role.name }}{{ topic }}，你想问夫子什么？</p>
-        <div class="examples">
-          <p>从这里起笔，或在下方写自己的问题</p>
-          <button v-for="text in [prompts[topic], '用 AI 做完了作业，我却讲不出来，算学会了吗？']"
-            :key="text" @click="example(text)"><Icon name="ink" :size="16"/>{{ text }}</button>
+      <form class="ask-bar" @submit.prevent="submit">
+        <textarea id="own-question" ref="input" v-model="draft" maxlength="120" autocomplete="off" :readonly="busy"
+          :aria-label="page ? '追问夫子' : '向夫子提问'" :aria-describedby="problem ? 'ask-error' : 'ask-note'"
+          :placeholder="page ? '说说你的想法，或接着问…' : '写下困惑，或输入原句、篇名…'"
+          @keydown.enter="enter"></textarea>
+        <div class="submit-line">
+          <span v-if="busy" role="status" class="pending">夫子正在思量…</span>
+          <small v-else>{{ draft.length }} / 120</small>
+          <button v-if="busy" type="button" class="cancel" @click="stop">取消</button>
+          <template v-else>
+            <small v-if="draft.trim()" class="key-hint">Enter 提问</small>
+            <button type="submit" :disabled="!draft.trim()">{{ problem ? '重试' : page ? '追问' : '问夫子' }}<Icon name="arrow" :size="20"/></button>
+          </template>
         </div>
-      </template>
-      <template v-else>
-        <div class="leaf" :key="pages.length">
-          <div class="leaf-label">第 {{ pages.length }} 问</div>
-          <h2 class="question" :class="{long:page.question.length>26}">{{ page.question }}</h2>
-          <p class="sr-answer" aria-live="polite">AI 拟答　{{ page.answer }}</p>
-          <div class="leaf-actions">
-            <button class="text-button" @click="original ? original=false : writing ? finish() : inscribe()">
-              <Icon :name="writing?'book':'ink'" :size="16"/>{{ original ? '回看拟答' : writing ? '直接看完' : '重放落字' }}
-            </button>
-            <button v-if="source && !original" class="text-button" @click="finish(); original=true">
-              <Icon name="book" :size="16"/>对照原文
-            </button>
-            <ReadAloud v-if="source && original" :src="`/audio/${source.passage.id}.mp3`"/>
-          </div>
-          <div v-if="original && source" class="reflection">
-            <div class="leaf-label">《论语》{{ source.passage.chapter }} · 第 {{ source.passage.section }} 章</div>
-            <p>{{ source.quote }}</p>
-            <a class="text-button" :href="source.passage.source_url" target="_blank" rel="noopener noreferrer">查看底本<Icon name="external" :size="14"/></a>
-          </div>
-          <div v-else class="reflection gloss">
-            <div class="leaf-label">白话解</div>
-            <p>{{ page.explanation }}</p>
-            <div class="follow-up"><span>夫子又问</span>{{ page.follow }}</div>
+      </form>
+      <p v-if="problem" id="ask-error" role="alert">{{ problem }}</p>
+      <div v-if="hit && preview" class="found" aria-label="本地原典">
+        <div class="match-heading">
+          <button class="text-button citation" @click="detail=true" :title="citation(hit.passage)">
+            <Icon name="book" :size="16"/>{{ citation(hit.passage) }}
+          </button>
+          <div v-if="matches.length > 1" class="leaf-nav">
+            <button aria-label="上一条原典" :disabled="cursor===0" @click="cursor--"><Icon name="chevron" class="back" :size="15"/></button>
+            <span aria-live="polite">{{ cursor + 1 }} / {{ matches.length }}</span>
+            <button aria-label="下一条原典" :disabled="cursor===matches.length-1" @click="cursor++"><Icon name="chevron" :size="15"/></button>
           </div>
         </div>
-      </template>
+        <p v-if="!page" class="excerpt">{{ preview[0] }}<mark v-if="preview[1]">{{ preview[1] }}</mark>{{ preview[2] }}</p>
+        <div class="match-actions">
+          <button class="text-button" @click="toggle"><Icon :name="playing ? 'stop' : 'audio'" :size="16"/>{{ label }}</button>
+          <button class="text-button" @click="detail=true">展开原文<Icon name="chevron" :size="15"/></button>
+        </div>
+      </div>
+      <div v-else-if="!page" class="examples">
+        <div class="example-heading">
+          <h2>{{ draft.trim() && !busy ? '未找到相关原典，试试其他关键词' : '可以这样问' }}</h2>
+          <button class="text-button" :disabled="busy" @click="group = (group + 3) % prompts.length"><Icon name="refresh" :size="15"/>换一组</button>
+        </div>
+        <button v-for="[topic, text] in examples" :key="text" :disabled="busy" @click="example(text)">
+          <span>{{ topic }}</span>{{ text }}<Icon name="insert" :size="16"/>
+        </button>
+      </div>
+      <p v-if="readError && !detail" class="read-error" role="alert">{{ readError }}</p>
     </div>
-  </div>
-  <form class="ask-bar" @submit.prevent="submit">
-    <label for="own-question"><Icon name="ink" :size="21"/>{{ page ? '再问' : '请教' }}</label>
-    <input id="own-question" ref="input" v-model="draft" maxlength="120" autocomplete="off" :disabled="busy"
-      :placeholder="page ? '说说你的想法，或接着问…' : '把你此刻的困惑写在这里…'"/>
-    <small>{{ draft.length }} / 120</small>
-    <button v-if="busy" type="button" @click="stop">取消</button>
-    <button v-else type="submit" :disabled="!draft.trim()">{{ problem ? '重试' : page ? '追问' : '问夫子' }}<Icon name="arrow"/></button>
-  </form>
-  <div class="credits inquiry-note">
-    <span v-if="problem" role="alert">{{ problem }}</span>
-    <span v-else>提交后，问题和最近三轮对话会发送给模型服务。请勿填写隐私信息。</span>
-    <span>竹简 · {{ original ? '《论语》原文' : 'AI 文言拟答与白话解' }}</span>
-  </div>
+    <div class="inquiry-note" id="ask-note">
+      <Icon name="info" :size="15"/>
+      <span>输入即查本地原典。提问时向 AI 发送问题、相关引文和最近三轮对话。</span>
+    </div>
+  </section>
+  <ScrollStage v-bind="view" @toggle="toggle">
+    <template v-if="canAskQuote">
+      <button class="quote-action" @click="askQuote"><Icon name="ink" :size="16"/>问这句</button>
+      <button class="quote-action" @click="toggle"><Icon :name="playing ? 'stop' : 'audio'" :size="16"/>{{ label }}</button>
+    </template>
+  </ScrollStage>
+  <SourceDialog v-if="detail && selected" :match="selected" @close="detail=false">
+    <button class="text-button" @click="toggle"><Icon :name="playing ? 'stop' : 'audio'" :size="16"/>{{ label }}</button>
+    <span v-if="readError" class="read-error" role="alert">{{ readError }}</span>
+  </SourceDialog>
 </template>

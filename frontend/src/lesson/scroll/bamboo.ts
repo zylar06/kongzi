@@ -1,251 +1,227 @@
-import { columns as inkColumns, replyColumns, type Inscription } from './inscription'
 import * as T from 'three'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
-import { randomSource } from './landscape'
+import { inkLayer } from './ink'
+import { randomSource } from './random'
+import type { Inscription } from './inscription'
 
-const count=17, step=.318, height=3.6
-const rand = randomSource(521)
-const brush = '"Ma Shan Zheng", "Kaiti SC", serif'
+const height = 3.76, span = 5.44, radius = .534
+const ties = [-1.65, -1.585, 1.585, 1.65]
 
-// 一张纹理图集同时容纳全部简片。背面、边缘和卷轴只取无字的最后一栏。
-function atlas() {
+// 木纹固定在简片上。边缘的压痕和编绳投影与字模各自独立。
+function timber() {
   const canvas = document.createElement('canvas')
-  const unit = 96, h = canvas.height = 1152
-  canvas.width = (count+1)*unit
+  const w = canvas.width = 192, h = canvas.height = 1152
   const c = canvas.getContext('2d')!
-  for(let i=0;i<=count;i++) {
-    const left=i*unit
-    const g=c.createLinearGradient(left,0,left+unit,0)
-    for(const [t,color] of [[0,'#753810'],[.05,'#cf8736'],[.14,'#ffdb8b'],[.43,'#eebb6a'],[.87,'#e2a750'],[1,'#885121']] as const) g.addColorStop(t,color)
-    c.fillStyle=g
-    c.fillRect(left,0,unit,h)
-    c.fillStyle='rgba(75,26,0,'+rand()*.16+')'
-    c.fillRect(left,0,unit,h)
-    for(let j=0;j<430;j++) {
-      const x = left+rand()*unit, y=rand()*h
-      c.strokeStyle = rand()>.5 ? '#65240221' : '#fff0bb28'
-      c.lineWidth=rand()*1.6
-      c.beginPath()
-      c.moveTo(x,y)
-      c.quadraticCurveTo(x+rand()*4-2,y-160,x+rand()*3-1.5,y-380*rand())
-      c.stroke()
-    }
-    for(const y of [30,106,126,h-30,h-106,h-126]) {
-      c.fillStyle='#683a14ac'
-      c.fillRect(left,y,unit,3)
-      c.fillStyle='#ffdd8ab3'
-      c.fillRect(left,y+3,unit,2)
-    }
+  const rand = randomSource(521)
+  const base = c.createLinearGradient(0, 0, w, 0)
+  for (const [t, color] of [[0,'#804825'],[.045,'#c99250'],[.095,'#f0cf94'],
+    [.48,'#eac486'],[.9,'#dfae6c'],[.975,'#ba803f'],[1,'#76431f']] as const) {
+    base.addColorStop(t, color)
   }
-  const image = c.getImageData(0,0,canvas.width,h)
-  for(let i=0;i<image.data.length;i+=4) {
-    const shade=(rand()-.5)*28
-    for(let k=0;k<3;k++) image.data[i+k]+=shade
+  c.fillStyle = base
+  c.fillRect(0, 0, w, h)
+  for (let j = 0; j < 1080; j++) {
+    const x = rand()*w, y = rand()*(h+300)
+    c.strokeStyle = rand() > .46 ? '#5924091c' : '#fff7d632'
+    c.lineWidth = .4 + rand()*1.8
+    c.beginPath()
+    c.moveTo(x, y)
+    c.quadraticCurveTo(x+rand()*4-2, y-160, x+rand()*4-2, y-420*rand())
+    c.stroke()
   }
-  const texture=new T.CanvasTexture(canvas)
-  texture.colorSpace=T.SRGBColorSpace
-  texture.anisotropy=4
-  function write(chapter:string, text:string, range:number[], cover?:string[], ink?:Inscription) {
-    c.putImageData(image,0,0)
-    c.textAlign='center'
-    c.textBaseline='middle'
-    if (ink) {
-      const answer = ink.label === '夫子拟答'
-      const layout = answer ? replyColumns(ink.text) : inkColumns(ink.text)
-      const head = (layout[0]?.column ?? 10) + (answer ? 2 : 1)
-      const tail = (layout.at(-1)?.column ?? 6) - (answer ? 2 : 1)
-      c.fillStyle = '#832411'
-      c.font = '74px '+brush
-      Array.from(ink.label).forEach((ch,i) => c.fillText(ch,(head+.5)*unit,213+102*i))
-      c.font = (answer ? '100px ' : '92px ')+brush
-      for (const [i, {glyph, column, y}] of layout.slice(0,ink.visible).entries()) {
-        const x = (column+.5)*unit
-        c.fillStyle = i===ink.visible-1 && ink.visible<layout.length ? '#a12a09' : '#1f1208'
-        if (answer && /^[，。？]$/.test(glyph)) {
-          c.save()
-          c.fillStyle = c.strokeStyle = '#92240e'
-          if (glyph === '？') {
-            c.font = '45px '+brush
-            c.fillText(glyph,x+20,y)
-          } else {
-            c.beginPath()
-            c.arc(x+23,y,9,0,Math.PI*2)
-            c.lineWidth=5
-            if (glyph === '。') c.stroke()
-            else c.fill()
-          }
-          c.restore()
-        } else if (/^[，、；。！？：,.!?]$/.test(glyph)) {
-          c.save()
-          c.translate(x,y-12)
-          c.rotate(Math.PI/2)
-          c.fillText(glyph,0,0)
-          c.restore()
-        } else c.fillText(glyph,x,y,90)
-      }
-      if (ink.visible >= layout.length) {
-        c.fillStyle='#a12a14'
-        c.fillRect(tail*unit+10,797,76,152)
-        c.fillStyle='#ffdf9b'
-        c.font='67px '+brush
-        Array.from(answer ? '问学' : '今问').forEach((ch,i) =>
-          c.fillText(ch,(tail+.5)*unit,838+i*68))
-      }
-      texture.needsUpdate = true
-      return
+  for (const sign of [-1, 1]) {
+    c.save()
+    if (sign < 0) {
+      c.translate(0, h)
+      c.scale(1, -1)
     }
-    // 猜答时换成题签，隐藏原文中所有答语，包括后文的复述。
-    if (cover) {
-      cover.forEach((line, i) => {
-        const x = (count/2 + 2 - 2*i)*unit
-        const y = (h - (line.length-1)*130)/2
-        c.fillStyle = i===1 ? '#27190d' : '#88290e'
-        c.font = (i===1 ? 91 : 75)+'px '+brush
-        Array.from(line).forEach((ch,j) => c.fillText(ch,x,y+j*130))
-      })
-      texture.needsUpdate = true
-      return
+    const shade = c.createLinearGradient(0, 0, 0, 194)
+    shade.addColorStop(0, '#6f320b66')
+    shade.addColorStop(.22, '#6b290516')
+    shade.addColorStop(.42, '#522207aa')
+    shade.addColorStop(.56, '#76390133')
+    shade.addColorStop(1, '#68320c00')
+    c.fillStyle = shade
+    c.fillRect(0, 0, w, 194)
+    for (const y of [26, 34, 110, 115]) {
+      c.fillStyle = '#7a4020ba'
+      c.fillRect(0, y, w, 2.5)
+      c.fillStyle = '#fff4c588'
+      c.fillRect(0, y+2, w, 1.5)
     }
-    const per = Math.ceil(text.length/(count-2))
-    const columns = ['论语'+chapter, ...text.match(new RegExp('.{1,'+per+'}', 'gu')) ?? []]
-    columns.forEach((column,j) => {
-      const x=(count-j-.5)*unit
-      c.fillStyle=j ? '#27190d' : '#842412'
-      c.font=(j ? 76 : 86)+'px '+brush
-      Array.from(column).forEach((ch,k) => {
-        const y=193+k*(j ? Math.min(125,790/Math.max(1,per-1)) : 129)
-        const index=(j-1)*per+k
-        if(index>=range[0] && index<range[1]) {
-          c.save()
-          c.fillStyle='#9a2310'
-          c.shadowColor='#842600'
-          c.shadowBlur=8
-          c.fillRect(x-44,y-45,88,90)
-          c.shadowBlur=0
-          c.fillStyle='#fff8ba'
-          c.fillText(ch,x,y)
-          c.restore()
-        } else c.fillText(ch,x,y)
-      })
-    })
-    c.fillStyle='#a52d15'
-    c.fillRect(12,883,72,100)
-    c.fillStyle='#f3d38b'
-    c.font='44px '+brush
-    c.fillText('孔',48,913)
-    c.fillText('子',48,958)
-    texture.needsUpdate=true
+    c.restore()
   }
-  return {texture, write}
+  const image = c.getImageData(0, 0, w, h)
+  for (let i = 0; i < image.data.length; i += 4) {
+    const tone = (rand() - .5) * 28
+    for (let k = 0; k < 3; k++) image.data[i+k] += tone
+  }
+  c.putImageData(image, 0, 0)
+  const map = new T.CanvasTexture(canvas)
+  map.colorSpace = T.SRGBColorSpace
+  map.anisotropy = 4
+  return map
 }
 
-function stick(index:number) {
-  const box=new RoundedBoxGeometry(step*.963,height,.13,2,.033)
-  const {uv,normal}=box.attributes
-  for(let j=0;j<uv.count;j++) {
-    const panel=normal.getZ(j)>.75 ? index : count
-    uv.setX(j,(panel+.015+.97*uv.getX(j))/(count+1))
-  }
-  return box
+function cylinder(r: number, h: number, y: number, top = r) {
+  return new T.CylinderGeometry(top, r, h, 40).translate(0, y, 0)
 }
-function cylinder(r:number,h:number,y:number,top=r) {
-  return new T.CylinderGeometry(top,r,h,48).translate(0,y,0)
+function cord(points: number[][], thickness: number, segments = 14) {
+  const path = new T.CatmullRomCurve3(points.map(([x,y,z]) => new T.Vector3(x,y,z)))
+  return new T.TubeGeometry(path, segments, thickness, 5)
+}
+
+function spindle(wood: T.Material, jade: T.Material, gold: T.Material, thread: T.Material) {
+  const group = new T.Group()
+  const strips = [], bronze = [], lacquer = [cylinder(.415, 3.72, 0)], ties = []
+  for (let i = 0; i < 10; i++) {
+    strips.push(new RoundedBoxGeometry(.278, height, .094, 2, .026)
+      .translate(0, 0, .446).rotateY(i*Math.PI/5))
+  }
+  for (const sign of [-1,1]) {
+    lacquer.push(cylinder(.464, .134, sign*1.885), cylinder(.279, .103, sign*2.006),
+      cylinder(.515, .11, sign*1.75))
+    bronze.push(cylinder(.45, .036, sign*1.921), cylinder(.356, .045, sign*1.962),
+      cylinder(.277, .026, sign*2.03), cylinder(.205, .023, sign*2.068))
+    for (const y of [1.576, 1.614, 1.652]) ties.push(cylinder(.517, .037, sign*y))
+    for (const y of [1.518, 1.697, 1.812]) bronze.push(cylinder(.518, .019, sign*y))
+    for (let i = 0; i < 4; i++) {
+      bronze.push(new T.TorusGeometry(.36-i*.06, .01, 5, 40)
+        .rotateX(Math.PI/2).translate(0, sign*1.958, 0))
+    }
+  }
+  group.add(new T.Mesh(mergeGeometries(strips), wood), new T.Mesh(mergeGeometries(lacquer), jade),
+    new T.Mesh(mergeGeometries(bronze), gold), new T.Mesh(mergeGeometries(ties), thread))
+  return group
+}
+
+function tassel(jade: T.Material, gold: T.Material) {
+  const group = new T.Group()
+  const rand = randomSource(412)
+  const silk = new T.MeshStandardMaterial({ color: 0xb42e19, roughness: .66 })
+  const strands = [
+    cord([[-.22,.02,-.05], [.05,-.04,.012], [.105,-.24,.03], [.12,-.475,.045]], .021),
+    cord([[-.115,.02,-.027], [.106,-.06,.01], [.145,-.24,.03], [.12,-.475,.045]], .016),
+  ]
+  for (let i = 0; i < 52; i++) {
+    const t = i * 2.4
+    const d = .135 * Math.sqrt(rand())
+    const x = d*Math.cos(t), z = d*Math.sin(t)
+    strands.push(cord([[.12,-.45,.04], [.12+x*.46,-.52,.04+z*.45],
+      [.12+x*.53,-.66,.07+z*.48], [.13+x*.7,-.9,.09+z*.6],
+      [.17+x,-1.18-rand()*.065,.12+z]], .0105, 8))
+  }
+  const bead = new T.Mesh(new T.SphereGeometry(.099, 20, 12), jade)
+  bead.position.set(.12, -.34, .045)
+  group.add(new T.Mesh(mergeGeometries(strands), silk), bead, new T.Mesh(mergeGeometries([
+    cylinder(.066,.046,-.23), cylinder(.076,.062,-.453), cylinder(.085,.023,-.51),
+  ]).translate(.12,0,.045), gold))
+  return group
 }
 
 export function bamboo() {
-  const root=new T.Group()
-  const {texture,write}=atlas()
-  const wood=new T.MeshStandardMaterial({map:texture, roughness:.57})
-  const dark=new T.MeshStandardMaterial({color:0x24160e,roughness:.78})
-  const gold=new T.MeshStandardMaterial({color:0xffbc53,metalness:.56,roughness:.31})
-  const jade=new T.MeshStandardMaterial({color:0x13413c,roughness:.28,metalness:.28})
-  const cinnabar=new T.MeshStandardMaterial({color:0xb91d0d,roughness:.6})
-  const slots=Array.from({length:count},(_,i)=>{
-    const mesh=new T.Mesh(stick(i),wood)
-    root.add(mesh)
-    return mesh
-  })
-  function rollers() {
-    const group=new T.Group()
-    const pieces=[],bronze=[],lacquer=[],straps=[]
-    for(let i=0;i<11;i++) {
-      pieces.push(stick(count).translate(0,0,.55).rotateY(i*Math.PI*2/11))
-    }
-    group.add(new T.Mesh(mergeGeometries(pieces),wood))
-    for(const sign of [-1,1]) {
-      lacquer.push(cylinder(.49,.2,sign*1.725), cylinder(.27,.18,sign*1.92))
-      bronze.push(cylinder(.44,.045,sign*1.834),cylinder(.33,.08,sign*1.88),
-        cylinder(.278,.044,sign*1.99),cylinder(.19,.06,sign*2.04))
-      for(const offset of [0,.065]) straps.push(cylinder(.639,.052,sign*(1.49+offset)))
-      for (const offset of [1.436,1.604]) bronze.push(cylinder(.638,.02,sign*offset))
-      for(let k=0;k<3;k++) bronze.push(new T.TorusGeometry(.38-k*.081,.009,6,48).rotateX(Math.PI/2).translate(0,sign*1.866,0))
-    }
-    group.add(new T.Mesh(mergeGeometries(lacquer),jade),
-      new T.Mesh(mergeGeometries(bronze),gold),new T.Mesh(mergeGeometries(straps),dark))
-    root.add(group)
-    return group
+  const root = new T.Group()
+  const grain = timber(), ink = inkLayer()
+  const wood = new T.MeshStandardMaterial({ map: grain, roughness: .64 })
+  const thread = new T.MeshStandardMaterial({ color: 0x452117, roughness: .81 })
+  const gold = new T.MeshStandardMaterial({ color: 0xf4bc64, metalness: .55, roughness: .32 })
+  const jade = new T.MeshStandardMaterial({ color: 0x17413c, roughness: .27, metalness: .22 })
+  // 十七片正文及两片绕轴的空简共用一个模型，变形时只更新实例矩阵。
+  const slats = new T.InstancedMesh(new RoundedBoxGeometry(.32, height, .128, 2, .022), wood, 19)
+  // 每道编绳沿正面跨过各简，绕过两端，再沿背面折返。
+  const links = new T.InstancedMesh(new T.CylinderGeometry(.023, .023, 1, 9).rotateZ(Math.PI/2),
+    thread, (slats.count + 2)*2*ties.length)
+  slats.frustumCulled = links.frustumCulled = false
+  const rand = randomSource(213)
+  const tones = Array.from({ length: 19 }, () => .84 + rand()*.16)
+  const left = spindle(wood, jade, gold, thread)
+  left.children.forEach(part => { part.castShadow = true })
+  slats.castShadow = slats.receiveShadow = links.castShadow = true
+  const ends = [left, left.clone()]
+  const fringe = tassel(jade, gold)
+  const axes = Array.from({ length: 17 }, () => new T.Matrix4())
+  const knots = Array.from({ length: (slats.count + 2)*2 }, () => new T.Vector3())
+  const piece = new T.Object3D()
+  const tint = new T.Color()
+  root.add(slats, links, ink.mesh, ...ends, fringe)
+
+  let count = 11
+  let lastFold = -1, lastBend = -1, lastPhase = -1
+  function write(chapter: string, text: string, range: number[], note?: Inscription) {
+    const { wide, changed } = ink.write(chapter, text, range, note)
+    if (!changed) return
+    const total = wide ? 11 : 17
+    if (count !== total) lastFold = -1
+    count = total
+    ink.place(axes, height)
   }
-  const ends=[rollers(),rollers()]
-  const fringe=new T.Group()
-  ends[1].add(fringe)
-  fringe.scale.setScalar(.72)
-  fringe.position.set(.43,-1.51,.45)
-  const silk=[]
-  for(let i=0;i<54;i++) {
-    const offset=(rand()-.5)*.22
-    silk.push(new T.TubeGeometry(new T.CatmullRomCurve3([
-      new T.Vector3(0,0,0),new T.Vector3(.15,-.36,.055),
-      new T.Vector3(.14+offset*.36,-.61,.1),
-      new T.Vector3(.16+offset,-.98,.13+rand()*.13),
-      new T.Vector3(.28+offset*1.6,-1.38-rand()*.13,.19+rand()*.2)
-    ]),12,.009,4,false))
-  }
-  fringe.add(new T.Mesh(mergeGeometries(silk),cinnabar))
-  const bead=new T.Mesh(new T.SphereGeometry(.123,20,12),jade)
-  bead.position.set(.15,-.39,.06)
-  fringe.add(bead,new T.Mesh(mergeGeometries([cylinder(.084,.085,-.54).translate(.14,0,.1),
-    cylinder(.073,.055,-.24).translate(.13,0,.045)]),gold))
-  // 以每个简片的局部切线累加位置，展开时维持固定的编绳长度。
-  const bindings = new T.InstancedMesh(new T.CylinderGeometry(.026,.026,1,9).rotateZ(Math.PI/2),dark,4*(count+1))
-  const helper=new T.Object3D()
-  const knots=Array.from({length:count+2},()=>new T.Vector3())
-  root.add(bindings)
-  function curl(amount:number, wave:number) {
-    let x=0,z=0
-    for(let i=0;i<count;i++) {
-      const t=i/(count-1)
-      const yaw=.48*Math.cos(t*5.3+wave)+.3-t*.54 + amount*2.2*(t-.5)
-      slots[i].rotation.y=yaw
-      x+=Math.cos(yaw)*step*.5
-      z-=Math.sin(yaw)*step*.5
-      slots[i].position.set(x,0,z)
-      x+=Math.cos(yaw)*step*.5
-      z-=Math.sin(yaw)*step*.5
+
+  // 中部按弧面展开。越过切点的简片沿卷轴外圈收卷，字和绳共用同一组局部坐标。
+  function curl(fold: number, bend: number, phase: number) {
+    if (fold === lastFold && bend === lastBend && phase === lastPhase) return
+    lastFold = fold
+    lastBend = bend
+    lastPhase = phase
+    const step = span / count
+    const half = (count+1)/2
+    const reach = 3.16 - 2.5*fold
+    const amplitude = .36*bend*(1-fold)
+    const depth = (x: number) => amplitude*Math.sin(x*1.19+phase)
+    const angle = (x: number) => -Math.atan(amplitude*1.19*Math.cos(x*1.19+phase))
+    slats.count = count + 2
+    const loop = 2*(slats.count + 2)
+    for (let j = 0; j < slats.count; j++) {
+      const i = j - half
+      const dist = step*i
+      const x = T.MathUtils.clamp(dist, -reach, reach)
+      const base = angle(x)
+      const yaw = base - (dist-x)/radius
+      piece.position.set(x + radius*(Math.sin(base)-Math.sin(yaw)), 0,
+        depth(x) + radius*(Math.cos(base)-Math.cos(yaw)))
+      piece.rotation.y = yaw
+      piece.scale.set(1, 1, 1)
+      piece.updateMatrix()
+      if (j > 0 && j < count + 1) axes[8+i].copy(piece.matrix)
+      knots[j+1].set(0, 0, .079).applyMatrix4(piece.matrix)
+      knots[loop-2-j].set(0, 0, -.079).applyMatrix4(piece.matrix)
+      if (j === 0 || j === slats.count-1) {
+        const offset = Math.sign(i)*step*.5
+        const edge = j === 0 ? 0 : slats.count+1
+        knots[edge].set(offset, 0, .079).applyMatrix4(piece.matrix)
+        knots[loop-1-edge].set(offset, 0, -.079).applyMatrix4(piece.matrix)
+      }
+      piece.scale.x = (step-.009)/(.32*Math.cos(base))
+      piece.updateMatrix()
+      slats.setMatrixAt(j, piece.matrix)
+      const tone = tones[j] * (Math.abs(i) === half ? .59 : Math.abs(i) === half-1 ? .84 : .99)
+      slats.setColorAt(j, tint.setRGB(tone, tone, tone))
     }
-    slots.forEach((s,i)=>{
-      s.position.x-=x/2
-      s.position.z-=z/2
-      knots[i+1].copy(s.position).addScaledVector(new T.Vector3(Math.sin(s.rotation.y),0,Math.cos(s.rotation.y)),.085)
+    slats.instanceMatrix.needsUpdate = true
+    slats.instanceColor!.needsUpdate = true
+    ink.place(axes, height)
+    ends.forEach((group, i) => {
+      const sign = i ? 1 : -1, x = sign * reach, base = angle(x)
+      group.position.set(x+radius*Math.sin(base), 0, depth(x)+radius*Math.cos(base))
+      group.rotation.y = base - sign * 2.5*fold/radius
     })
-    ends.forEach((group,i)=>{
-      const sign=i===0?-1:1
-      group.position.set(sign*(x/2+.6),0,sign*z/2+.08)
-      group.rotation.y=sign*amount*2
-      knots[i*(count+1)].copy(group.position).add(new T.Vector3(-sign*.41,0,.46))
-    })
-    for(let i=0;i<=count;i++) {
-      const a=knots[i],b=knots[i+1]
-      helper.position.lerpVectors(a,b,.5)
-      helper.rotation.y=-Math.atan2(b.z-a.z,b.x-a.x)
-      helper.scale.x=a.distanceTo(b)+.03
-      for(let j=0;j<4;j++) {
-        helper.position.y=[-1.555,-1.49,1.49,1.555][j]
-        helper.updateMatrix()
-        bindings.setMatrixAt(i*4+j,helper.matrix)
+    fringe.position.copy(ends[1].position)
+    fringe.position.x += .39
+    fringe.position.z += .36
+    fringe.position.y -= 1.614
+    links.count = loop*ties.length
+    for (let i = 0; i < loop; i++) {
+      const a = knots[i], b = knots[(i+1)%loop]
+      piece.position.lerpVectors(a,b,.5)
+      piece.rotation.y = -Math.atan2(b.z-a.z, b.x-a.x)
+      piece.scale.x = a.distanceTo(b) + .026
+      for (let j = 0; j < ties.length; j++) {
+        piece.position.y = ties[j]
+        piece.updateMatrix()
+        links.setMatrixAt(i*ties.length+j, piece.matrix)
       }
     }
-    bindings.instanceMatrix.needsUpdate=true
+    links.instanceMatrix.needsUpdate = true
   }
-  return {root,write,curl,fringe,texture}
+  return { root, write, curl, fringe, absorb: ink.absorb, textures: [grain, ink.texture] }
 }

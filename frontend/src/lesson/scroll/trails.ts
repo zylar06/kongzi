@@ -26,7 +26,8 @@ export function trails(scene:T.Scene) {
         gl_Position=projectionMatrix*eye;
         float peak=pow(.5+.5*cos(a*2.-b),16.);
         float fade=smoothstep(.02,.55,abs(c));
-        intensity=fade*(.1+energy*.5+peak*.32)*(.9-k*.2);
+        float edge=1.-smoothstep(.8,1.,abs(gl_Position.x/gl_Position.w));
+        intensity=edge*fade*(.08+energy*.5+peak*.27)*(.9-k*.2);
         gl_PointSize=scale*(2.7+peak*4.5+energy*2.)*10./(-eye.z);
       }`,
     fragmentShader:`

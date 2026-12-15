@@ -1,11 +1,14 @@
 <script setup lang="ts">
 import { onBeforeUnmount, ref } from 'vue'
-import ListeningRoom from './lesson/ListeningRoom.vue'
 import Icon from './Icon.vue'
+import InquiryScene from './lesson/InquiryScene.vue'
+import '@fontsource/ma-shan-zheng/chinese-simplified-400.css'
+import './lesson/room.css'
 
 const fullscreen = ref(!!document.fullscreenElement)
 const supported = document.fullscreenEnabled
 const message = ref('')
+
 function syncFullscreen() {
   fullscreen.value = !!document.fullscreenElement
   message.value = ''
@@ -25,14 +28,17 @@ onBeforeUnmount(() => document.removeEventListener('fullscreenchange', syncFulls
 <template>
   <div class="nocturne">
     <header class="site-header">
-      <div class="brand"><span aria-hidden="true" class="seal">孔</span>孔子问答</div>
-      <span class="room-title">孔门听讲</span>
-      <span v-if="message" role="status">{{ message }}</span>
-      <button v-if="supported" class="text-button" @click="toggleFullscreen">
-        <Icon :name="fullscreen ? 'collapse' : 'expand'" />
-        {{ fullscreen ? '退出全屏' : '全屏听讲' }}
-      </button>
+      <div class="brand"><span aria-hidden="true" class="seal">孔</span>孔子问答<span class="section-name">我来问</span></div>
+      <div class="screen-actions">
+        <span v-if="message" role="status">{{ message }}</span>
+        <button v-if="supported" class="text-button" @click="toggleFullscreen">
+          <Icon :name="fullscreen ? 'collapse' : 'expand'" />
+          {{ fullscreen ? '退出全屏' : '全屏' }}
+        </button>
+      </div>
     </header>
-    <main><ListeningRoom /></main>
+    <main id="room" class="room">
+      <InquiryScene/>
+    </main>
   </div>
 </template>
