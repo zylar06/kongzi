@@ -3,7 +3,8 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { characters } from './src/lesson/scroll/passage.ts'
 import { createSearch, quoteMatch, scrollExcerpt, snippet } from './src/lesson/search.ts'
-import { columns, lettering, replyColumns } from './src/lesson/scroll/inscription.ts'
+import { columns, lettering, replyColumns, slipLettering } from './src/lesson/scroll/inscription.ts'
+import { readings, lessonFor, puzzle, matchesOrder, shuffle, swap, wordMap, asQuestion } from './src/lesson/practice.ts'
 
 const read = name => JSON.parse(readFileSync(new URL('../data/'+name+'.json', import.meta.url)))
 const corpus = read('passages')
@@ -88,4 +89,69 @@ test('mixed-language drafts keep short abbreviations together and use small punc
   const {marks} = lettering('问学', '', [-1,-1], ink)
   assert.ok(marks.some(m => m.glyph==='AI'))
   assert.ok(marks.find(m => m.glyph==='，').size < marks.find(m => m.glyph==='学').size / 3)
+})
+
+test('every flip and choice maps to the cited passage and a searchable follow-up', () => {
+  assert.equal(new Set(readings.map(r => r.id)).size, 12)
+  for (const item of readings) {
+    const { id, quote, slips, choices } = item
+    const passage = corpus.find(p => p.id === id)
+    const hit = quoteMatch(passage, quote)
+    assert.ok(hit, id)
+    assert.equal(lessonFor(passage, hit.start), item)
+    assert.equal(slips.map(s => s[0]).join(''), characters(quote))
+    const { text } = scrollExcerpt(hit)
+    const map = wordMap(text, item)
+    let index = text.indexOf(characters(quote))
+    assert.equal(map[index-1], undefined)
+    for (const [i, [front, back]] of slips.entries()) {
+      assert.ok(front.length && front.length <= 8 && back.length && back.length <= 8, id)
+      for (const char of front) {
+        assert.equal(text[index], char)
+        assert.equal(map[index++], i)
+      }
+    }
+    assert.equal(map[index], undefined)
+    assert.deepEqual(wordMap('无关文字', item), [])
+    const { marks } = slipLettering(slips)
+    assert.equal(marks.filter(m => m.reverse).map(m => m.glyph).join(''), slips.map(s => s[1]).join(''))
+    assert.ok(marks.every(m => m.y-m.size/2 > 150 && m.y+m.size/2 < 1002))
+    assert.equal(choices.length, 3)
+    assert.equal(new Set(choices.map(c => c[0])).size, 3)
+    for (const [label, verse, response, follow] of choices) {
+      assert.ok(label.length <= 8 && slips[verse] && response && follow, id)
+      const query = asQuestion(quote, follow)
+      assert.ok(query.length <= 120 && search(query).some(m => m.passage.id === id), query)
+    }
+  }
+})
+
+test('every chapter offers a solvable, right-to-left reconstruction of its own text', () => {
+  for (const passage of corpus) {
+    const { id, text } = passage
+    for (const start of [0, text.search(/[㐀-鿿][^㐀-鿿]*$/u)]) {
+      const { slips, quote } = lessonFor(passage, start) ?? puzzle(passage, start)
+      assert.ok(slips.length >= 3 && slips.length <= 6, id)
+      assert.ok(slips.every(([front]) => front.length > 0 && front.length <= 8), id)
+      assert.equal(slips.map(s => s[0]).join(''), characters(quote))
+      assert.ok(characters(text).includes(characters(quote)), id)
+      assert.ok(search(asQuestion(quote, '怎么理解？')).some(m => m.passage.id === id), id)
+      for (const random of [() => 0, () => .99999]) {
+        let order = shuffle(slips, random)
+        assert.ok(!matchesOrder(slips, order), id)
+        for (let i = 0; i < order.length; i++) order = swap(order, order[i], i)
+        assert.ok(matchesOrder(slips, order), id)
+      }
+    }
+  }
+  const duplicate = [['子曰',''], ['子曰',''], ['仁','']]
+  assert.ok(matchesOrder(duplicate, [1,0,2]))
+  assert.ok(!matchesOrder(duplicate, shuffle(duplicate, () => .99999)))
+})
+
+test('a different match in the same long passage stays on the requested lines', () => {
+  const { passage, start } = search('教学为先')[0]
+  assert.equal(passage.id, 'lj-01-001')
+  assert.equal(lessonFor(passage, start), undefined)
+  assert.match(puzzle(passage, start).quote, /建国君民，教学为先。/)
 })

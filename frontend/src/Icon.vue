@@ -1,6 +1,10 @@
 <script setup lang="ts">
 withDefaults(defineProps<{ name: string; size?: number }>(), { size: 18 })
 const paths: Record<string, string> = {
+  flip: 'M10 3 4 5v14l6 2zM14 3l6 2v5M14 21l6-2v-4M16 9l-3 3 3 3M13 12h7q3 0 2-3',
+  draw: 'M4 8h4v13H4zM10 3h4v15h-4zM16 8h4v13h-4zM5 11h2m4-5h2m4 5h2',
+  order: 'M5 3 2 19l4 1L9 4zM12 4h3v16h-3zM19 4h3v16h-3zM12 7h10M12 17h10',
+  muted: 'M3 9h4l5-5v16l-5-5H3zM16 9l6 6m0-6-6 6',
   ink: 'M6 14 18 2a2.6 2.6 0 0 1 4 3L10 17M6 14c-4 0-2 6-5 7 6 1 10-1 9-5l-4-2ZM15 6l3 3',
   orbit: 'M4 8C-3 13 5 17 12 17s15-4 8-9M8 7l-4 1 1 4M12 4a5 5 0 1 1-.01 0M12 17v4',
   collapse: 'M10 3v7H3m11-7v7h7M3 14h7v7m4 0v-7h7',

@@ -1,4 +1,5 @@
 import type { Inscription } from './inscription'
+import type { Board } from '../practice'
 import * as T from 'three'
 import { trails } from './trails'
 import { bamboo } from './bamboo'
@@ -87,11 +88,36 @@ export function createStage(canvas:HTMLCanvasElement, controls:Controls) {
   function wake() {
     if (!frame && !document.hidden && visible) frame = requestAnimationFrame(render)
   }
-  function update(chapter: string, text: string, range: number[], ink?: Inscription) {
-    opening = ink?.label === '原典'
-    scroll.write(chapter, text, range, ink)
+  function update(chapter: string, text: string, range: number[], ink?: Inscription, board?: Board) {
+    opening = !board && ink?.label === '原典'
+    scroll.write(chapter, text, range, ink, board)
     if (!previous || (opening && chapter !== previous)) opened = media.matches ? 1 : 0
     previous = chapter
+    wake()
+  }
+  const pointer = new T.Raycaster()
+  const ndc = new T.Vector2()
+  function pointAt(x: number, y: number) {
+    const rect = canvas.getBoundingClientRect()
+    ndc.set((x-rect.left)*2/rect.width - 1, 1 - (y-rect.top)*2/rect.height)
+    pointer.setFromCamera(ndc, camera)
+  }
+  function characterAt(x: number, y: number) {
+    pointAt(x,y)
+    return scroll.hit(pointer)
+  }
+  function locate(x: number, y: number, dragId?: number) {
+    pointAt(x,y)
+    if (dragId === undefined) return scroll.rack.pick(pointer)
+    wake()
+    return scroll.rack.drag(dragId, pointer.ray)
+  }
+  function highlight(id: number) {
+    scroll.rack.highlight(id)
+    wake()
+  }
+  function release() {
+    scroll.rack.release()
     wake()
   }
   function size() {
@@ -124,7 +150,7 @@ export function createStage(canvas:HTMLCanvasElement, controls:Controls) {
     const targetYaw = controls.yaw + (reading ? 0 : -.275)
     const targetTilt = controls.pitch + (reading ? .05 : .26)
     const targetZoom = controls.zoom * (reading ? 1.046 : 1)
-    const active = opened < 1 || controls.energy > 0 || Math.abs(yaw-targetYaw) + Math.abs(tilt-targetTilt)
+    const active = scroll.rack.animating() || opened < 1 || controls.energy > 0 || Math.abs(yaw-targetYaw) + Math.abs(tilt-targetTilt)
       + Math.abs(zoom-targetZoom) > .002
     // 静置时降低帧率。减少动态效果时仅在交互或内容变化后绘制一帧。
     if (!reduced && elapsed < (active ? .013 : .031)) return wake()
@@ -138,12 +164,13 @@ export function createStage(canvas:HTMLCanvasElement, controls:Controls) {
     zoom = ease(zoom, targetZoom)
     level = reduced ? 0 : ease(level, controls.energy)
     roll = ease(roll, reading ? -.008 : -.078)
-    bend = ease(bend, reading ? .32 : opening ? 1.19 : .7)
+    bend = ease(bend, scroll.rack.root.visible ? .09 : reading ? .32 : 1.19)
     phase = ease(phase, opening ? .12 : .63)
     if (!reduced) clock += dt
     opened = reduced ? 1 : Math.min(1, opened + dt / 1.16)
     const fold = (1-opened)**3 * (1+3*opened)
     scroll.curl(fold, bend, phase)
+    scroll.animateSlips(dt, reduced)
     scroll.absorb(reduced ? 1 : dt)
     const drift = reduced ? 0 : reading ? .15 : 1
     scroll.root.rotation.set(tilt+drift*.014*Math.sin(clock*.66),
@@ -181,5 +208,5 @@ export function createStage(canvas:HTMLCanvasElement, controls:Controls) {
     geometries.forEach(geometry => geometry.dispose())
     renderer.dispose()
   }
-  return { update, destroy, wake }
+  return { update, destroy, wake, locate, highlight, release, characterAt }
 }

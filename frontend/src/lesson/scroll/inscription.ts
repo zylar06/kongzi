@@ -36,7 +36,20 @@ export function replyColumns(text: string) {
 
 export type Mark = {
   glyph: string; column: number; y: number; size: number
-  color?: 'red' | 'inverse'; dx?: number; seal?: boolean
+  color?: 'red' | 'inverse'; dx?: number; seal?: boolean; reverse?: boolean
+}
+
+// 独立简片的正反面共用字模。文字避开两端的镶边和绳孔。
+export function slipLettering(faces: string[][]) {
+  const marks: Mark[] = []
+  faces.forEach((pair, column) => pair.forEach((line, side) => {
+    const step = Math.min(150, 785 / line.length)
+    Array.from(line).forEach((glyph, i) => marks.push({
+      glyph, column, y: 576 + (i - (line.length - 1) / 2) * step, size: step * .96,
+      reverse: !!side, color: side ? 'red' : undefined,
+    }))
+  }))
+  return { marks, wide: true, prefix: 0 }
 }
 
 export function lettering(chapter: string, text: string, range: number[], ink?: Inscription) {

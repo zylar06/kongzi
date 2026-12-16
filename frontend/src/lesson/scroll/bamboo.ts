@@ -4,6 +4,8 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { inkLayer } from './ink'
 import { randomSource } from './random'
 import type { Inscription } from './inscription'
+import type { Board } from '../practice'
+import { looseSlips } from './slips'
 
 const height = 3.76, span = 5.44, radius = .534
 const ties = [-1.65, -1.585, 1.585, 1.65]
@@ -144,17 +146,24 @@ export function bamboo() {
   const knots = Array.from({ length: (slats.count + 2)*2 }, () => new T.Vector3())
   const piece = new T.Object3D()
   const tint = new T.Color()
-  root.add(slats, links, ink.mesh, ...ends, fringe)
+  const rack = looseSlips(wood, jade, gold)
+  root.add(slats, links, ink.mesh, ...ends, fringe, rack.root)
 
   let count = 11
   let lastFold = -1, lastBend = -1, lastPhase = -1
-  function write(chapter: string, text: string, range: number[], note?: Inscription) {
-    const { wide, changed } = ink.write(chapter, text, range, note)
+  function write(chapter: string, text: string, range: number[], note?: Inscription, board?: Board) {
+    if (!!board !== rack.root.visible) lastFold = -1
+    rack.set(board)
+    const { wide, changed } = ink.write(chapter, text, range, board ? undefined : note, board?.faces)
     if (!changed) return
     const total = wide ? 11 : 17
     if (count !== total) lastFold = -1
     count = total
-    ink.place(axes, height)
+    if (!board) ink.place(axes, height)
+  }
+
+  function animateSlips(dt: number, reduced: boolean) {
+    if (rack.frame(dt, reduced)) ink.place(rack.matrices, height, .091)
   }
 
   // 中部按弧面展开。越过切点的简片沿卷轴外圈收卷，字和绳共用同一组局部坐标。
@@ -195,11 +204,11 @@ export function bamboo() {
       piece.updateMatrix()
       slats.setMatrixAt(j, piece.matrix)
       const tone = tones[j] * (Math.abs(i) === half ? .59 : Math.abs(i) === half-1 ? .84 : .99)
-      slats.setColorAt(j, tint.setRGB(tone, tone, tone))
+      slats.setColorAt(j, tint.setRGB(tone, tone, tone).multiplyScalar(rack.root.visible ? .26 : 1))
     }
     slats.instanceMatrix.needsUpdate = true
     slats.instanceColor!.needsUpdate = true
-    ink.place(axes, height)
+    if (!rack.root.visible) ink.place(axes, height)
     ends.forEach((group, i) => {
       const sign = i ? 1 : -1, x = sign * reach, base = angle(x)
       group.position.set(x+radius*Math.sin(base), 0, depth(x)+radius*Math.cos(base))
@@ -223,5 +232,5 @@ export function bamboo() {
     }
     links.instanceMatrix.needsUpdate = true
   }
-  return { root, write, curl, fringe, absorb: ink.absorb, textures: [grain, ink.texture] }
+  return { root, write, curl, fringe, rack, animateSlips, hit: ink.hit, absorb: ink.absorb, textures: [grain, ink.texture] }
 }

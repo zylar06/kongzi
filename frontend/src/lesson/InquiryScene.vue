@@ -4,12 +4,15 @@ import { inquire, type ResponsePage } from '../api'
 import Icon from '../Icon.vue'
 import ScrollStage from './ScrollStage.vue'
 import SourceDialog from './SourceDialog.vue'
+import PracticeDesk from './PracticeDesk.vue'
+import { readings, lessonFor, wordMap, type Mode } from './practice'
 import type { StageView } from './scroll/inscription'
 import { citation, createSearch, quoteMatch, scrollExcerpt, snippet } from './search'
 import { useReading } from './useReading'
 import corpus from '../../../data/passages.json'
 import excerpts from '../../../data/excerpts.json'
 import './inquiry.css'
+import './practice.css'
 
 const recorded = new Set(excerpts.map(row => row.id))
 const search = createSearch(corpus, recorded)
@@ -63,6 +66,47 @@ const selected = computed(() => {
 })
 const reading = computed(() => selected.value?.passage ?? (canAskQuote.value ? opening.value.passage : undefined))
 const { playing, label, toggle, error: readError, stop: stopReading } = useReading(reading, recorded)
+const practice = ref<InstanceType<typeof PracticeDesk>>()
+const stage = ref<InstanceType<typeof ScrollStage>>()
+const mode = ref<Mode>()
+const exerciseId = ref('')
+const sound = ref(true)
+const subject = computed(() => mode.value ? corpus.find(p => p.id === exerciseId.value) : reading.value)
+const matchPosition = computed(() => {
+  const current = selected.value
+  if (current && current.passage.id === subject.value?.id && current.end > current.start) return current.start
+})
+const lesson = computed(() => subject.value && lessonFor(subject.value, matchPosition.value))
+const actions = [
+  { id: 'flip', name: '翻简释义' }, { id: 'draw', name: '抽简选择' }, { id: 'order', name: '散简重编' },
+] as const
+function start(kind: Mode, id = subject.value?.id) {
+  if (!id || busy.value) return
+  stopReading()
+  finish()
+  exerciseId.value = id
+  mode.value = kind
+  nextTick(() => stage.value?.focusBoard())
+}
+function nextReading() {
+  const i = readings.findIndex(p => p.id === exerciseId.value)
+  if (mode.value) start(mode.value, readings[(i+1) % readings.length].id)
+}
+function leave(question?: string) {
+  mode.value = undefined
+  if (question) draft.value = question
+  nextTick(() => {
+    if (question) {
+      const match = matches.value.findIndex(m => m.passage.id === exerciseId.value)
+      if (match >= 0) cursor.value = match
+    }
+    focus()
+  })
+}
+function play() {
+  if (practice.value) practice.value.toggle()
+  else toggle()
+}
 watch(draft, () => {
   cursor.value = 0
   original.value = false
@@ -86,6 +130,14 @@ const view = computed<StageView>(() => {
   return { ...base, energy: writing.value ? .5 : 0,
     ink: { text: page.value.answer, label: '夫子拟答', visible: visible.value } }
 })
+const wordsToSlips = computed(() => {
+  if (mode.value || !lesson.value || busy.value) return []
+  return wordMap(view.value.ink?.text ?? view.value.text, lesson.value)
+})
+function flipWord(id: number) {
+  start('flip')
+  nextTick(() => practice.value?.select(id))
+}
 let timeout: number | undefined
 function focus() {
   if (!detail.value && !document.querySelector('.scroll-stage.expanded')) input.value?.focus({ preventScroll: true })
@@ -172,7 +224,11 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <section class="inquiry" :class="{ answered: page }" aria-label="我来问">
+  <PracticeDesk v-if="mode && subject" ref="practice" :key="mode+exerciseId" :mode="mode"
+    :passage="subject" :reading="lesson" :recorded="recorded" v-model:sound="sound"
+    :start="matchPosition ?? 0"
+    @exit="leave()" @next="nextReading" @ask="leave"/>
+  <section v-show="!mode" class="inquiry" :class="{ answered: page }" aria-label="我来问">
     <div class="writing-desk">
       <h1 v-if="!page">夫子<span class="comma">，</span>敢问<span class="small-seal" aria-hidden="true">请益</span></h1>
       <div v-else class="leaf">
@@ -257,8 +313,19 @@ onBeforeUnmount(() => {
       <span>输入即查本地原典。提问时向 AI 发送问题、相关引文和最近三轮对话。</span>
     </div>
   </section>
-  <ScrollStage v-bind="view" @toggle="toggle">
-    <template v-if="canAskQuote">
+  <ScrollStage ref="stage" v-bind="view" :board="practice?.board" :word-map="wordsToSlips" @flip="flipWord" @toggle="play"
+    @choose="practice?.select($event)" @exchange="(a, b) => practice?.exchange(a, b)" @exit="leave()">
+    <template #activities v-if="subject && !busy">
+      <div class="slip-actions" role="group" aria-label="竹简互动">
+        <template v-for="item in actions" :key="item.id">
+          <button v-if="lesson || item.id === 'order'" :aria-pressed="mode === item.id"
+            @click="mode === item.id ? leave() : start(item.id)">
+            <Icon :name="item.id" :size="20"/>{{ item.name }}
+          </button>
+        </template>
+      </div>
+    </template>
+    <template v-if="canAskQuote && !mode">
       <button class="quote-action" @click="askQuote"><Icon name="ink" :size="16"/>问这句</button>
       <button class="quote-action" @click="toggle"><Icon :name="playing ? 'stop' : 'audio'" :size="16"/>{{ label }}</button>
     </template>

@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { lettering, type Inscription } from './inscription'
+import { lettering, slipLettering, type Inscription } from './inscription'
 
 const pixels = 96
 const capacity = 256
@@ -107,14 +107,17 @@ export function inkLayer() {
   const world = new T.Matrix4()
   let page: ReturnType<typeof lettering>
   let key = ''
-  function write(chapter: string, text: string, range: number[], ink?: Inscription) {
-    const next = JSON.stringify([chapter, text, range, ink?.label, ink?.text, ink?.label === '原典' && ink.chapter])
+  const glyphIndices: number[] = []
+  function write(chapter: string, text: string, range: number[], ink?: Inscription, faces?: string[][]) {
+    const next = JSON.stringify(faces ?? [chapter, text, range, ink?.label, ink?.text, ink?.label === '原典' && ink.chapter])
     const changed = key !== next
     if (changed) {
       key = next
-      page = lettering(chapter, text, range, ink)
+      page = faces ? slipLettering(faces) : lettering(chapter, text, range, ink)
       atlas.reserve(page.marks.length)
+      let position = 0
       page.marks.forEach((mark, i) => {
+        glyphIndices[i] = !mark.seal && mark.color !== 'red' && /[㐀-鿿]/u.test(mark.glyph) ? position++ : -1
         const index = atlas.layer(mark.glyph, !!mark.seal)
         style.setXY(i, index, mark.color === 'inverse' ? 2 : mark.color === 'red' ? 1 : 0)
       })
@@ -129,15 +132,22 @@ export function inkLayer() {
   function absorb(dt: number) {
     coverage.value = Math.min(1, coverage.value + dt / .115)
   }
-  function place(slats: T.Matrix4[], height: number) {
+  function place(slats: T.Matrix4[], height: number, depth = .066) {
     const scale = height / 1152
     page.marks.forEach((mark, i) => {
       const { size, column, y, dx = 0, seal } = mark
-      local.makeScale(size * scale, size * scale * (seal ? 1.78 : 1), 1)
-      local.setPosition(dx*scale, (576-y)*scale, .066)
+      const side = mark.reverse ? -1 : 1
+      local.makeScale(side * size * scale, size * scale * (seal ? 1.78 : 1), side)
+      local.setPosition(dx*scale, (576-y)*scale, side*depth)
       mesh.setMatrixAt(i, world.multiplyMatrices(slats[column], local))
     })
     mesh.instanceMatrix.needsUpdate = true
   }
-  return { mesh, write, place, absorb, texture: atlas.texture }
+  function hit(ray: T.Raycaster) {
+    // 卷面持续弯曲，不能复用第一次拾取时的包围球。
+    mesh.boundingSphere = null
+    const id = ray.intersectObject(mesh, false)[0]?.instanceId
+    return id === undefined ? -1 : glyphIndices[id]
+  }
+  return { mesh, write, place, absorb, hit, texture: atlas.texture }
 }
